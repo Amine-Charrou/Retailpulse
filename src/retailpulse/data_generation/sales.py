@@ -18,8 +18,8 @@ def generate_sales(
     transaction_count: int = 5000,
 ) -> pd.DataFrame:
     """Generate reproducible synthetic POS transaction lines."""
-    if transaction_count <= 0:
-        raise ValueError("transaction_count must be positive")
+    if transaction_count < 0:
+      raise ValueError("transaction_count must be non-negative")
 
     settings = settings or load_settings()
     rng = random.Random(settings.generator.seed + 4)

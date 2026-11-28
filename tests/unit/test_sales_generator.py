@@ -54,5 +54,14 @@ def test_anonymous_sales_are_supported() -> None:
 def test_invalid_transaction_count_raises_error() -> None:
     import pytest
 
-    with pytest.raises(ValueError, match="transaction_count must be positive"):
-        generate_sales(transaction_count=0)
+    with pytest.raises(
+        ValueError,
+        match="transaction_count must be non-negative",
+    ):
+        generate_sales(transaction_count=-1)
+
+
+def test_zero_transaction_count_returns_empty_dataframe() -> None:
+    sales = generate_sales(transaction_count=0)
+
+    assert sales.empty        
