@@ -13,13 +13,15 @@ def test_orchestrator_generates_expected_datasets(tmp_path):
     )
 
     expected_datasets = {
-        "stores",
-        "products",
-        "customers",
-        "suppliers",
-        "sales",
-        "inventory_snapshot",
-        "purchase_orders",
+    "stores",
+    "products",
+    "customers",
+    "suppliers",
+    "sales",
+    "inventory_snapshot",
+    "purchase_orders",
+    "purchase_order_deliveries",
+    "inventory_movements",
     }
 
     assert set(datasets) == expected_datasets

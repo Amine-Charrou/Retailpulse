@@ -12,6 +12,7 @@ def generate_inventory_snapshot(
     settings: AppSettings | None = None,
     snapshot_date: date | None = None,
     sales_df: pd.DataFrame | None = None,
+    purchase_order_deliveries_df: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Generate a synthetic inventory snapshot for each store-product pair."""
     settings = settings or load_settings()
@@ -70,12 +71,39 @@ def generate_inventory_snapshot(
                         -quantity
                     )
 
+    receipts_by_pair: dict[tuple[str, str], int] = {}
+
+    if purchase_order_deliveries_df is not None:
+        deliveries = purchase_order_deliveries_df.copy()
+
+        if not deliveries.empty:
+            deliveries["delivery_date"] = pd.to_datetime(
+                deliveries["delivery_date"]
+            ).dt.date
+
+            deliveries = deliveries[
+                deliveries["delivery_date"] == snapshot_date
+            ]
+
+            grouped_receipts = deliveries.groupby(
+                ["store_id", "product_id"]
+            )["accepted_quantity"].sum()
+
+            for (store_id, product_id), quantity in grouped_receipts.items():
+                receipts_by_pair[(store_id, product_id)] = int(quantity)                
+
     inventory_rows = []
 
     for store_id in stores["store_id"]:
         for product_id in products["product_id"]:
             opening_stock = rng.randint(20, 100)
-            received_quantity = rng.randint(0, 20)
+            if purchase_order_deliveries_df is None:
+                received_quantity = rng.randint(0, 20)
+            else:
+                received_quantity = receipts_by_pair.get(
+                    (store_id, product_id),
+                    0,
+                )
             adjustment_quantity = rng.randint(-2, 2)
 
             pair_sales = sales_by_pair.get(

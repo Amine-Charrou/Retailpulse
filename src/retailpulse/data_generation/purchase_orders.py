@@ -178,3 +178,103 @@ def generate_purchase_orders(
             )
 
     return pd.DataFrame(rows)
+
+
+def generate_purchase_order_deliveries(
+    purchase_orders: pd.DataFrame,
+    settings: AppSettings | None = None,
+) -> pd.DataFrame:
+    """Generate individual delivery events for received purchase-order lines."""
+    settings = settings or load_settings()
+    rng = random.Random(settings.generator.seed + 7)
+
+    columns = [
+        "delivery_id",
+        "purchase_order_id",
+        "purchase_order_line_id",
+        "store_id",
+        "supplier_id",
+        "product_id",
+        "delivery_date",
+        "delivered_quantity",
+        "rejected_quantity",
+        "accepted_quantity",
+    ]
+
+    if purchase_orders.empty:
+        return pd.DataFrame(columns=columns)
+
+    rows = []
+    delivery_number = 1
+
+    for line in purchase_orders.to_dict(orient="records"):
+        received = int(line["received_quantity"])
+        rejected_total = int(line["rejected_quantity"])
+
+        if received <= 0:
+            continue
+
+        # Split received quantity into 1 to 3 delivery events.
+        part_count = min(received, rng.randint(1, 3))
+
+        if part_count == 1:
+            quantities = [received]
+        else:
+            cut_points = sorted(
+                rng.sample(range(1, received), k=part_count - 1)
+            )
+            boundaries = [0, *cut_points, received]
+            quantities = [
+                boundaries[i + 1] - boundaries[i]
+                for i in range(part_count)
+            ]
+
+        # Distribute the line's rejected quantity across delivery events.
+        rejected_by_event = [0] * part_count
+        remaining_rejected = rejected_total
+
+        while remaining_rejected > 0:
+            eligible = [
+                i for i, quantity in enumerate(quantities)
+                if rejected_by_event[i] < quantity
+            ]
+            index = rng.choice(eligible)
+            rejected_by_event[index] += 1
+            remaining_rejected -= 1
+
+        order_date = pd.Timestamp(line["order_date"]).date()
+        final_delivery_date = pd.Timestamp(line["delivery_date"]).date()
+
+        # Earlier event dates are on or before the PO line's final delivery date.
+        event_dates = []
+        for _ in range(part_count - 1):
+            days_available = max(0, (final_delivery_date - order_date).days)
+            offset = rng.randint(0, days_available)
+            event_dates.append(order_date + timedelta(days=offset))
+
+        event_dates.append(final_delivery_date)
+        event_dates.sort()
+
+        for quantity, rejected, event_date in zip(
+           quantities,
+           rejected_by_event,
+           event_dates,
+           strict=True,
+        ):
+            rows.append(
+                {
+                    "delivery_id": f"DEL-{delivery_number:08d}",
+                    "purchase_order_id": line["purchase_order_id"],
+                    "purchase_order_line_id": line["purchase_order_line_id"],
+                    "store_id": line["store_id"],
+                    "supplier_id": line["supplier_id"],
+                    "product_id": line["product_id"],
+                    "delivery_date": event_date,
+                    "delivered_quantity": quantity,
+                    "rejected_quantity": rejected,
+                    "accepted_quantity": quantity - rejected,
+                }
+            )
+            delivery_number += 1
+
+    return pd.DataFrame(rows, columns=columns)
